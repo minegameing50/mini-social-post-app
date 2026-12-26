@@ -116,10 +116,14 @@ function App() {
     if (token) { loadPosts(); loadMe(); }
   }, [token]);
 
-  // Naye message/post apne aap dikhein — har 5 second me refresh
+  // Naye message/post apne aap dikhein — har 15 second me refresh
+  // (tab chhupa ho to refresh nahi, isse website halki rehti hai)
   useEffect(() => {
     if (!token) return;
-    const timer = setInterval(() => { loadPosts(); loadMe(); }, 5000);
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      loadPosts(); loadMe();
+    }, 15000);
     return () => clearInterval(timer);
   }, [token]);
 
@@ -151,7 +155,23 @@ function App() {
   const readImage = (file, setter) => {
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => setter(reader.result);
+    reader.onload = () => {
+      // Photo ko chhota karke save karo, warna har post bahut bhaari
+      // ho jata hai aur feed slow khulti hai
+      const img = new Image();
+      img.onload = () => {
+        const max = 1080;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        if (scale === 1 && file.size < 300000) return setter(reader.result);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        setter(canvas.toDataURL("image/jpeg", 0.8));
+      };
+      img.onerror = () => setter(reader.result);
+      img.src = reader.result;
+    };
     reader.readAsDataURL(file);
   };
 
@@ -387,7 +407,7 @@ function App() {
       </div>
       {post.text && <p>{post.text}</p>}
       {post.image && (
-        <img src={post.image} alt="post" className="post-img" onClick={() => setFullImage(post.image)} />
+        <img src={post.image} alt="post" loading="lazy" className="post-img" onClick={() => setFullImage(post.image)} />
       )}
       <div className="post-actions">
         <button onClick={() => toggleLike(post._id)}>
